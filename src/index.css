@@ -1,0 +1,23 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* The printable knitting sheet (PrintablePattern.jsx, id="print-root") is
+   hidden on screen and only shown when printing; everything else in the
+   app (wrapped in .no-print) is hidden while printing. See App.jsx. */
+#print-root {
+  display: none;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  #print-root {
+    display: block !important;
+    background: #fff;
+    color: #000;
+    padding: 24px;
+    font-family: sans-serif;
+  }
+}
