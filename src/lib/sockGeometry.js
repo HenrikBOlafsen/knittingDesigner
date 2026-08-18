@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { clamp } from "./math";
-import { STITCH_BG } from "./constants";
+import { DEFAULT_STITCH } from "./constants";
 import { effectiveRows } from "./chartUtils";
 
 /**
@@ -143,7 +143,7 @@ export function chartToTexture(chart) {
   const ctx = cvs.getContext("2d");
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < chart.cols; c++) {
-      ctx.fillStyle = chart.cells[r][c] || STITCH_BG;
+      ctx.fillStyle = chart.cells[r][c] || DEFAULT_STITCH;
       ctx.fillRect(c, r, 1, 1);
     }
   }

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { X, Eraser, Paintbrush, PaintBucket, Stamp, Minus, Plus, Undo2, Redo2, RotateCcw } from "lucide-react";
-import { PALETTE, STITCH_BG, REGION_LABELS } from "../lib/constants";
+import { X, Paintbrush, PaintBucket, Stamp, Pipette, Minus, Plus, Undo2, Redo2, RotateCcw } from "lucide-react";
+import { DEFAULT_STITCH, REGION_LABELS } from "../lib/constants";
 import { clamp } from "../lib/math";
 import { effectiveRows, resizeRows, cloneCells, floodFill } from "../lib/chartUtils";
 import StickerThumb from "./ui/StickerThumb";
+import PaletteBar from "./ui/PaletteBar";
 
 /**
  * Self-contained pattern editor for one chartable region. Owns all of its
@@ -18,8 +19,8 @@ import StickerThumb from "./ui/StickerThumb";
  * force-unified into one hook — see the README for notes on what a shared
  * `usePixelCanvas` hook could look like if you want to de-duplicate them.
  */
-export default function ChartEditorModal({ regionKey, chart, stickers, selectedColor, onSelectColor, onChange, onClose }) {
-  const [tool, setTool] = useState("brush"); // "brush" | "bucket" | "stamp"
+export default function ChartEditorModal({ regionKey, chart, stickers, palette, onChangePalette, recentColors, selectedColor, onSelectColor, onChange, onClose }) {
+  const [tool, setTool] = useState("brush"); // "brush" | "bucket" | "stamp" | "eyedropper"
   const [showSeam, setShowSeam] = useState(false);
   const [selectedStickerId, setSelectedStickerId] = useState(null);
   const [cellPx, setCellPx] = useState(14);
@@ -57,20 +58,20 @@ export default function ChartEditorModal({ regionKey, chart, stickers, selectedC
 
   function setMode(newMode) {
     const targetRows = newMode === "full" ? chart.fullRows : chart.repeatRows;
-    const newCells = resizeRows(editCellsRef.current, targetRows, chart.cols);
+    const newCells = resizeRows(editCellsRef.current, targetRows, chart.cols, DEFAULT_STITCH);
     editCellsRef.current = newCells;
     commitEditCells({ mode: newMode });
   }
   function changeRepeatRows(delta) {
     const newRepeat = clamp(chart.repeatRows + delta, 1, 60);
-    const newCells = resizeRows(editCellsRef.current, newRepeat, chart.cols);
+    const newCells = resizeRows(editCellsRef.current, newRepeat, chart.cols, DEFAULT_STITCH);
     editCellsRef.current = newCells;
     commitEditCells({ repeatRows: newRepeat });
   }
   function clearChart() {
     pushHistory(cloneCells(editCellsRef.current));
     const rows = effectiveRows(chart);
-    editCellsRef.current = Array.from({ length: rows }, () => Array(chart.cols).fill(null));
+    editCellsRef.current = Array.from({ length: rows }, () => Array(chart.cols).fill(DEFAULT_STITCH));
     drawAll();
     commitEditCells();
   }
@@ -96,7 +97,7 @@ export default function ChartEditorModal({ regionKey, chart, stickers, selectedC
     const ctx = canvas.getContext("2d");
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols * TILE; c++) {
-        ctx.fillStyle = editCellsRef.current[r]?.[c % cols] || STITCH_BG;
+        ctx.fillStyle = editCellsRef.current[r]?.[c % cols] || DEFAULT_STITCH;
         ctx.fillRect(c * cellPx, r * cellPx, cellPx, cellPx);
       }
     }
@@ -129,13 +130,13 @@ export default function ChartEditorModal({ regionKey, chart, stickers, selectedC
     const r = Math.floor(((clientY - rect.top) / rect.height) * canvas.height / cellPx);
     if (r < 0 || vc < 0 || r >= effectiveRows(chart) || vc >= cols * TILE) return;
     const c = vc % cols;
-    const color = selectedColor === "ERASE" ? null : selectedColor;
+    const color = selectedColor;
     if (editCellsRef.current[r][c] === color) return;
     editCellsRef.current[r][c] = color;
     const ctx = canvas.getContext("2d");
     for (let k = 0; k < TILE; k++) {
       const x = (k * cols + c) * cellPx;
-      ctx.fillStyle = color || STITCH_BG;
+      ctx.fillStyle = color || DEFAULT_STITCH;
       ctx.fillRect(x, r * cellPx, cellPx, cellPx);
       if (cellPx >= 7) {
         ctx.strokeStyle = "rgba(0,0,0,0.15)";
@@ -154,7 +155,7 @@ export default function ChartEditorModal({ regionKey, chart, stickers, selectedC
     const r = Math.floor(((clientY - rect.top) / rect.height) * canvas.height / cellPx);
     if (r < 0 || vc < 0 || r >= effectiveRows(chart) || vc >= cols * TILE) return;
     const c = vc % cols;
-    const fillColor = selectedColor === "ERASE" ? null : selectedColor;
+    const fillColor = selectedColor;
     const changed = floodFill(editCellsRef.current, r, c, effectiveRows(chart), cols, fillColor);
     if (changed) drawAll();
   }
@@ -184,6 +185,23 @@ export default function ChartEditorModal({ regionKey, chart, stickers, selectedC
       }
     }
     if (changed) drawAll();
+  }
+
+  /** Picks up the color of the clicked cell instead of painting, then
+   * drops back to the brush so you can immediately paint with it. */
+  function eyedropAt(clientX, clientY) {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const cols = chart.cols;
+    const TILE = showSeam ? 3 : 1;
+    const vc = Math.floor(((clientX - rect.left) / rect.width) * canvas.width / cellPx);
+    const r = Math.floor(((clientY - rect.top) / rect.height) * canvas.height / cellPx);
+    if (r < 0 || vc < 0 || r >= effectiveRows(chart) || vc >= cols * TILE) return;
+    const c = vc % cols;
+    const color = editCellsRef.current[r]?.[c];
+    if (color) onSelectColor(color);
+    setTool("brush");
   }
 
   // Initial fit-to-view zoom, once, when this editor opens for this region.
@@ -253,23 +271,13 @@ export default function ChartEditorModal({ regionKey, chart, stickers, selectedC
         </div>
 
         <div className="flex items-center gap-2 px-5 py-3 border-b border-zinc-800 flex-wrap">
-          {PALETTE.map((c) => (
-            <button
-              key={c.hex}
-              onClick={() => onSelectColor(c.hex)}
-              title={c.name}
-              className="w-6 h-6 rounded-full"
-              style={{ backgroundColor: c.hex, boxShadow: selectedColor === c.hex ? `0 0 0 2px #18181b, 0 0 0 4px ${c.hex}` : "none" }}
-            />
-          ))}
-          <button
-            onClick={() => onSelectColor("ERASE")}
-            className="w-6 h-6 rounded-full border border-zinc-600 flex items-center justify-center"
-            style={{ backgroundColor: STITCH_BG, boxShadow: selectedColor === "ERASE" ? "0 0 0 2px #18181b, 0 0 0 4px #a1a1aa" : "none" }}
-            title="Eraser"
-          >
-            <Eraser className="w-3 h-3 text-zinc-700" />
-          </button>
+          <PaletteBar
+            palette={palette}
+            onChangePalette={onChangePalette}
+            selectedColor={selectedColor}
+            onSelectColor={onSelectColor}
+            recentColors={recentColors}
+          />
 
           <div className="w-px h-5 bg-zinc-700 mx-2" />
 
@@ -294,6 +302,13 @@ export default function ChartEditorModal({ regionKey, chart, stickers, selectedC
               className={`px-2 py-1 flex items-center ${tool === "stamp" ? "bg-amber-600 text-zinc-950" : "bg-zinc-800 text-zinc-400 hover:text-zinc-200"}`}
             >
               <Stamp className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => setTool("eyedropper")}
+              title="Eyedropper — click a stitch to pick up its color"
+              className={`px-2 py-1 flex items-center ${tool === "eyedropper" ? "bg-amber-600 text-zinc-950" : "bg-zinc-800 text-zinc-400 hover:text-zinc-200"}`}
+            >
+              <Pipette className="w-3.5 h-3.5" />
             </button>
           </div>
 
@@ -399,6 +414,7 @@ export default function ChartEditorModal({ regionKey, chart, stickers, selectedC
             className="border border-zinc-700"
             style={{ imageRendering: "pixelated", cursor: "crosshair" }}
             onMouseDown={(e) => {
+              if (tool === "eyedropper") { eyedropAt(e.clientX, e.clientY); return; }
               if (tool === "stamp" && !selectedStickerId) return;
               pendingSnapshotRef.current = cloneCells(editCellsRef.current);
               isPaintingRef.current = true;

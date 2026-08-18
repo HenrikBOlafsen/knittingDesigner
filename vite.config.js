@@ -8,4 +8,8 @@ import react from "@vitejs/plugin-react";
 export default defineConfig(({ command }) => ({
   plugins: [react()],
   base: command === "build" ? "/knittingDesigner/" : "/",
+  server: {
+    host: true, // listen on 0.0.0.0, not just localhost — required for the
+    // dev server to be reachable through the dev container's port forwarding
+  },
 }));

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Lock } from "lucide-react";
 
-import { PALETTE, LOCKED_DEFAULT, REGION_LABELS, CHARTABLE, YARN_WEIGHTS, FIT_OPTIONS } from "./lib/constants";
+import { DEFAULT_PALETTE, LOCKED_DEFAULT, DEFAULT_STITCH, REGION_LABELS, CHARTABLE, YARN_WEIGHTS, FIT_OPTIONS } from "./lib/constants";
 import { euSizeToFootLengthCm, estimateFootCircCm, computeSpec } from "./lib/sockSpec";
 import { createChart, resizeChartCols, resizeRows } from "./lib/chartUtils";
 
@@ -62,8 +62,15 @@ export default function App() {
   });
   const [activeRegion, setActiveRegion] = useState(null);
   const [activeLockedPicker, setActiveLockedPicker] = useState(null);
-  const [selectedColor, setSelectedColor] = useState(PALETTE[2].hex);
+  const [palette, setPalette] = useState(DEFAULT_PALETTE);
+  const [selectedColor, setSelectedColor] = useState(DEFAULT_PALETTE[2].hex);
+  const [recentColors, setRecentColors] = useState([]);
   const [importError, setImportError] = useState(null);
+
+  function selectColor(hex) {
+    setSelectedColor(hex);
+    setRecentColors((prev) => [hex, ...prev.filter((h) => h !== hex)].slice(0, 6));
+  }
 
   const [stickers, setStickers] = useState([]); // { id, name, cols, rows, cells }
   const [stickerLibraryOpen, setStickerLibraryOpen] = useState(false);
@@ -75,9 +82,9 @@ export default function App() {
       let chart = prev[key];
       if (!chart) chart = createChart(cols, fullRows);
       else {
-        if (chart.cols !== cols) chart = resizeChartCols(chart, cols);
+        if (chart.cols !== cols) chart = resizeChartCols(chart, cols, DEFAULT_STITCH);
         if (chart.fullRows !== fullRows) {
-          chart = { ...chart, fullRows, cells: chart.mode === "full" ? resizeRows(chart.cells, fullRows, cols) : chart.cells };
+          chart = { ...chart, fullRows, cells: chart.mode === "full" ? resizeRows(chart.cells, fullRows, cols, DEFAULT_STITCH) : chart.cells };
         }
       }
       return { ...prev, [key]: chart };
@@ -92,7 +99,7 @@ export default function App() {
       version: 1,
       sizeMode, euSize, customFootLength, customFootCirc,
       stsPer10, rowsPer10, legLength, cuffLength, ease,
-      charts, lockedColors, stickers,
+      charts, lockedColors, stickers, palette,
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -124,6 +131,7 @@ export default function App() {
           setLockedColors((prev) => ({ ...prev, ...data.lockedColors }));
         }
         if (Array.isArray(data.stickers)) setStickers(data.stickers);
+        if (Array.isArray(data.palette) && data.palette.length > 0) setPalette(data.palette);
         setImportError(null);
       } catch (err) {
         setImportError("Couldn't read that file — is it a sock design JSON export?");
@@ -190,8 +198,11 @@ export default function App() {
             regionKey={activeRegion}
             chart={charts[activeRegion]}
             stickers={stickers}
+            palette={palette}
+            onChangePalette={setPalette}
+            recentColors={recentColors}
             selectedColor={selectedColor}
-            onSelectColor={setSelectedColor}
+            onSelectColor={selectColor}
             onChange={(newChart) => setCharts((prev) => ({ ...prev, [activeRegion]: newChart }))}
             onClose={() => setActiveRegion(null)}
           />
@@ -200,6 +211,7 @@ export default function App() {
         {activeLockedPicker && (
           <LockedColorPicker
             regionKey={activeLockedPicker}
+            palette={palette}
             onSelectColor={(hex) => {
               setLockedColors((prev) => ({ ...prev, [activeLockedPicker]: hex }));
               setActiveLockedPicker(null);
@@ -213,8 +225,11 @@ export default function App() {
           onClose={() => setStickerLibraryOpen(false)}
           stickers={stickers}
           setStickers={setStickers}
+          palette={palette}
+          onChangePalette={setPalette}
+          recentColors={recentColors}
           selectedColor={selectedColor}
-          onSelectColor={setSelectedColor}
+          onSelectColor={selectColor}
         />
       </div>
 

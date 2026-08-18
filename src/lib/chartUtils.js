@@ -1,17 +1,18 @@
 /**
  * A "chart" is the pattern for one chartable region (cuff, leg, or foot):
  *   { cols, mode: "full" | "repeat", fullRows, repeatRows, cells }
- * `cells` is a 2D array (rows of cols), each cell either a hex color string
- * or null (unpainted / "background" stitch).
+ * `cells` is a 2D array (rows of cols) of hex color strings. Every stitch
+ * starts white (DEFAULT_STITCH) — there's no separate "no color" state.
  *
  * Default is "full": one cell per real stitch/row of the region, no repeat.
  * "repeat" is opt-in: a small motif that tiles down the region automatically.
  */
 
 import { clamp } from "./math";
+import { DEFAULT_STITCH } from "./constants";
 
-export function makeGrid(rows, cols) {
-  return Array.from({ length: rows }, () => Array(cols).fill(null));
+export function makeGrid(rows, cols, fill = null) {
+  return Array.from({ length: rows }, () => Array(cols).fill(fill));
 }
 
 export function createChart(cols, fullRows) {
@@ -20,24 +21,24 @@ export function createChart(cols, fullRows) {
     mode: "full",
     fullRows,
     repeatRows: clamp(12, 1, Math.max(1, fullRows)),
-    cells: makeGrid(fullRows, cols),
+    cells: makeGrid(fullRows, cols, DEFAULT_STITCH),
   };
 }
 
-export function resizeRows(cells, newRows, cols) {
+export function resizeRows(cells, newRows, cols, fill = null) {
   const out = cells.slice(0, newRows).map((row) => {
     const r = row.slice(0, cols);
-    while (r.length < cols) r.push(null);
+    while (r.length < cols) r.push(fill);
     return r;
   });
-  while (out.length < newRows) out.push(Array(cols).fill(null));
+  while (out.length < newRows) out.push(Array(cols).fill(fill));
   return out;
 }
 
-export function resizeChartCols(chart, newCols) {
+export function resizeChartCols(chart, newCols, fill = null) {
   const cells = chart.cells.map((row) => {
     const r = row.slice(0, newCols);
-    while (r.length < newCols) r.push(null);
+    while (r.length < newCols) r.push(fill);
     return r;
   });
   return { ...chart, cols: newCols, cells };
@@ -56,6 +57,17 @@ export function chartRowAt(chart, totalRows, rowIndex) {
   }
   const src = chart.cells[rowIndex];
   return src ? src.slice(0, cols) : Array(cols).fill(null);
+}
+
+/** The set of distinct colors used in a chart (ignoring any legacy null
+ * cells from designs saved before every stitch defaulted to white). */
+export function chartColors(chart) {
+  const set = new Set();
+  if (!chart) return set;
+  for (const row of chart.cells) {
+    for (const c of row) if (c) set.add(c);
+  }
+  return set;
 }
 
 export function cloneCells(cells) {

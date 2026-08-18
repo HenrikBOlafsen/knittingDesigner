@@ -17,7 +17,19 @@
     display: block !important;
     background: #fff;
     color: #000;
-    padding: 24px;
+    padding: 0;
     font-family: sans-serif;
   }
+  /* Without this, Chrome/Firefox/Safari silently drop background colors
+     when printing, so painted chart cells would come out blank. */
+  #print-root,
+  #print-root * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+}
+
+@page {
+  margin: 12mm;
 }

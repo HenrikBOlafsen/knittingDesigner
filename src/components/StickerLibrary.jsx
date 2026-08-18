@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { X, Plus, Pencil, Trash2, Eraser, Paintbrush, PaintBucket, Undo2, Redo2, RotateCcw, Minus } from "lucide-react";
-import { PALETTE, STITCH_BG } from "../lib/constants";
+import { STITCH_BG } from "../lib/constants";
 import { clamp } from "../lib/math";
 import { makeGrid, resizeRows, cloneCells, floodFill } from "../lib/chartUtils";
 import StickerThumb from "./ui/StickerThumb";
+import PaletteBar from "./ui/PaletteBar";
 
 function newStickerId() {
   return "sticker_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
-export default function StickerLibrary({ open, onClose, stickers, setStickers, selectedColor, onSelectColor }) {
+export default function StickerLibrary({ open, onClose, stickers, setStickers, palette, onChangePalette, recentColors, selectedColor, onSelectColor }) {
   const [editingStickerId, setEditingStickerId] = useState(null);
   const editingSticker = stickers.find((s) => s.id === editingStickerId) || null;
 
@@ -57,6 +58,9 @@ export default function StickerLibrary({ open, onClose, stickers, setStickers, s
           <StickerDrawView
             key={editingSticker.id}
             sticker={editingSticker}
+            palette={palette}
+            onChangePalette={onChangePalette}
+            recentColors={recentColors}
             selectedColor={selectedColor}
             onSelectColor={onSelectColor}
             onChangeCells={(patch) => updateStickerCells(editingSticker.id, patch)}
@@ -122,7 +126,7 @@ function StickerListView({ stickers, onClose, onCreate, onEdit, onDelete, onRena
  * checkerboard to make clear they're *transparent* (skipped when stamped),
  * not "background-colored".
  */
-function StickerDrawView({ sticker, selectedColor, onSelectColor, onChangeCells, onDone }) {
+function StickerDrawView({ sticker, palette, onChangePalette, recentColors, selectedColor, onSelectColor, onChangeCells, onDone }) {
   const [tool, setTool] = useState("brush");
   const [cellPx, setCellPx] = useState(28);
 
@@ -279,15 +283,13 @@ function StickerDrawView({ sticker, selectedColor, onSelectColor, onChangeCells,
       </div>
 
       <div className="flex items-center gap-2 px-5 py-3 border-b border-zinc-800 flex-wrap">
-        {PALETTE.map((c) => (
-          <button
-            key={c.hex}
-            onClick={() => onSelectColor(c.hex)}
-            title={c.name}
-            className="w-6 h-6 rounded-full"
-            style={{ backgroundColor: c.hex, boxShadow: selectedColor === c.hex ? `0 0 0 2px #18181b, 0 0 0 4px ${c.hex}` : "none" }}
-          />
-        ))}
+        <PaletteBar
+          palette={palette}
+          onChangePalette={onChangePalette}
+          selectedColor={selectedColor}
+          onSelectColor={onSelectColor}
+          recentColors={recentColors}
+        />
         <button
           onClick={() => onSelectColor("ERASE")}
           className="w-6 h-6 rounded-full border border-zinc-600 flex items-center justify-center"

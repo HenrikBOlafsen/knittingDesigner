@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { clamp } from "../lib/math";
-import { STITCH_BG, LOCKED_DEFAULT, CHARTABLE } from "../lib/constants";
+import { DEFAULT_STITCH, LOCKED_DEFAULT, CHARTABLE } from "../lib/constants";
 import { buildRegionGeometries, chartToTexture } from "../lib/sockGeometry";
 
 /**
@@ -159,7 +159,7 @@ export default function Sock3DViewer({ spec, cuffLength, legLength, charts, lock
       let mat = materialsRef.current[def.key];
       if (!mat) {
         mat = new THREE.MeshStandardMaterial({
-          color: CHARTABLE.has(def.key) ? STITCH_BG : lockedColors[def.key] || LOCKED_DEFAULT,
+          color: CHARTABLE.has(def.key) ? DEFAULT_STITCH : lockedColors[def.key] || LOCKED_DEFAULT,
           roughness: 0.85,
           metalness: 0,
           side: THREE.DoubleSide,
@@ -199,7 +199,7 @@ export default function Sock3DViewer({ spec, cuffLength, legLength, charts, lock
           mat.map.dispose();
           mat.map = null;
         }
-        mat.color.set(STITCH_BG);
+        mat.color.set(DEFAULT_STITCH);
       }
       mat.needsUpdate = true;
     });
